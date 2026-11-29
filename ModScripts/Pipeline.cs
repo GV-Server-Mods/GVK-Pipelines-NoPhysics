@@ -647,6 +647,7 @@ namespace Klime.Pipeline
                 if (ValidateOtherCargo(cargo))
                 {
                     other_cargo_block = cargo;
+                    other_cargo_inventory = null; // the transfer caches the inventory; drop the old hub's
                     connected_ok = true;
                     break;
                 }
@@ -672,7 +673,7 @@ namespace Klime.Pipeline
         private bool ValidateOtherCargo(IMyCargoContainer test_cargo)
         {
             bool is_valid = false;
-            if (isOk(test_cargo) && isOk(cargo_block))
+            if (isOk(test_cargo) && isOk(cargo_block) && SameOwnerOrFaction(cargo_block, test_cargo))
             {
                 if (AngleCheck(ref cargo_block, ref test_cargo))
                 {
@@ -689,6 +690,21 @@ namespace Klime.Pipeline
                 }
             }
             return is_valid;
+        }
+
+        /// <summary>
+        /// A hub links only to a hub of the same owner or the same faction, so nobody can flood or drain
+        /// another player's line (GVK-Settings#797). Checked on every validation, so an ownership or
+        /// faction change breaks the link and the next search tries the next hub in the cone.
+        /// </summary>
+        static bool SameOwnerOrFaction(IMyCargoContainer a, IMyCargoContainer b)
+        {
+            long ownerA = a.OwnerId, ownerB = b.OwnerId;
+            if (ownerA == 0 || ownerB == 0) return false;
+            if (ownerA == ownerB) return true;
+            var factionA = MyAPIGateway.Session.Factions.TryGetPlayerFaction(ownerA);
+            var factionB = MyAPIGateway.Session.Factions.TryGetPlayerFaction(ownerB);
+            return factionA != null && factionB != null && factionA.FactionId == factionB.FactionId;
         }
 
         public bool isOk(IMyCargoContainer cargo_to_check)
