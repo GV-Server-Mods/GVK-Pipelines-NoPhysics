@@ -1,0 +1,43 @@
+# Hub #797: changing a linked hub's owner to a foreign faction breaks the link,
+# relinks to the next own-faction hub in the cone, and drops the old hub's cached inventory.
+
+set world GameMode=Survival EnvironmentDamageMultiplier=0
+set player dmgmod=0 helmet=true oxygen=1 energy=1
+
+faction create FA1 "Pipeline Alpha" npc
+faction join FA1
+expect player faction=FA1
+faction create FA2 "Pipeline Beta" npc
+
+# Wait past PipelineSession's 300-tick (5 s) startup gate.
+wait 6
+
+build src Pipeline_Cargo at=0,0,0 owner=player share=Faction noplate
+build near Pipeline_Cargo:Left,Up at=0,50,0 owner=FA1 share=Faction noplate
+build far Pipeline_Cargo:Left,Up at=0,100,0 owner=player share=Faction noplate
+expect src/Pipeline_Cargo working=true
+expect near/Pipeline_Cargo working=true
+expect far/Pipeline_Cargo working=true
+
+# First transfer goes to the nearer same-faction hub (near) and caches its inventory.
+set src/Pipeline_Cargo inv:0.Ore/Iron=50
+expect src/Pipeline_Cargo item:Ore/Iron=50
+until near/Pipeline_Cargo item:Ore/Iron=50 within=25
+expect src/Pipeline_Cargo item:Ore/Iron=0
+expect far/Pipeline_Cargo item:Ore/Iron=0
+
+# Transfer near to a foreign faction: the 100-tick recheck must break the link,
+# relink to far, and clear the cached inventory reference to near.
+set near owner=FA2,Faction
+wait 5
+
+set src/Pipeline_Cargo inv:0.Ore/Iron=75
+expect src/Pipeline_Cargo item:Ore/Iron=75
+until far/Pipeline_Cargo item:Ore/Iron=75 within=25
+expect src/Pipeline_Cargo item:Ore/Iron=0
+expect near/Pipeline_Cargo item:Ore/Iron=50
+
+# Cleanup factions
+faction kick FA1
+faction remove FA1
+faction remove FA2
