@@ -1,0 +1,55 @@
+# Hub #797: pipeline hubs link only to the same owner or same faction.
+# Covers:
+#   1. Foreign-faction hubs aimed at each other do not transfer items.
+#   2. Unowned hubs do not link or transfer items.
+#   3. A nearer foreign hub in the cone is skipped in favour of a farther same-faction hub
+#      (also proves same-faction transfer between two distinct owners).
+
+set world GameMode=Survival EnvironmentDamageMultiplier=0
+set player dmgmod=0 helmet=true oxygen=1 energy=1
+
+# Two factions: FA1 (player + NPC founder, two distinct owners in one faction) and FA2 (foreign).
+faction create FA1 "Pipeline Alpha" npc
+faction join FA1
+expect player faction=FA1
+faction create FA2 "Pipeline Beta" npc
+
+# Wait past PipelineSession's 300-tick (5 s) startup gate so hubs can connect promptly.
+wait 6
+
+# --- Case 1: different factions aimed at each other do not transfer ---
+build src Pipeline_Cargo at=0,0,0 owner=player share=Faction noplate
+build enemy Pipeline_Cargo:Left,Up at=0,50,0 owner=FA2 share=Faction noplate
+expect src/Pipeline_Cargo working=true
+expect enemy/Pipeline_Cargo working=true
+set src/Pipeline_Cargo inv:0.Ore/Iron=100
+expect src/Pipeline_Cargo item:Ore/Iron=100
+expect enemy/Pipeline_Cargo item:Ore/Iron=0
+
+# Wait past a full 10 s transfer cycle + search ticks.
+wait 15
+expect src/Pipeline_Cargo item:Ore/Iron=100
+expect enemy/Pipeline_Cargo item:Ore/Iron=0
+
+# --- Case 2: unowned hub does not link ---
+set enemy owner=nobody
+wait 15
+expect src/Pipeline_Cargo item:Ore/Iron=100
+expect enemy/Pipeline_Cargo item:Ore/Iron=0
+
+# --- Case 3: nearer foreign hub is skipped; farther same-faction hub links and receives items ---
+# enemy stays at 0,50,0 (owned by FA2); ally is farther along Forward (+Y) at 0,100,0,
+# owned by FA1's NPC founder (same faction as player, different OwnerId).
+set enemy owner=FA2,Faction
+build ally Pipeline_Cargo:Left,Up at=0,100,0 owner=FA1 share=Faction noplate
+expect ally/Pipeline_Cargo working=true
+expect ally/Pipeline_Cargo item:Ore/Iron=0
+
+until ally/Pipeline_Cargo item:Ore/Iron=100 within=25
+expect src/Pipeline_Cargo item:Ore/Iron=0
+expect enemy/Pipeline_Cargo item:Ore/Iron=0
+
+# Cleanup factions
+faction kick FA1
+faction remove FA1
+faction remove FA2
